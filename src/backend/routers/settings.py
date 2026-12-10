@@ -18,7 +18,7 @@ import lifespan_state
 from settings.config import SETTINGS_FILE, get_runtime_settings, update_settings
 from settings.defaults import DEFAULT_SETTINGS
 from utils.json_io import load_json, save_json
-from services.bio_sensor_mqtt import is_valid_scan
+from services.bio_sensor_mqtt import SCAN_DETAILS_STALE, is_valid_scan, scan_details
 from services.line_service import send_line_message
 from services import telegram_service
 from services.notifications.recipients import StaticResolver
@@ -525,7 +525,11 @@ async def test_bio_scan():
                 if snapshot and "records" in snapshot:
                     for record in snapshot["records"]:
                         is_valid = is_valid_scan(record, valid_status)
-                        label = "VALID" if is_valid else "invalid"
+                        label = "VALID" if is_valid else (
+                            "stale (a-HR=0)"
+                            if scan_details(record, valid_status) == SCAN_DETAILS_STALE
+                            else "invalid"
+                        )
                         yield _sse_event(
                             f"  Status={record.get('status')}, "
                             f"BPM={record.get('bpm', 0)}, RPM={record.get('rpm', 0)} -> {label}"
