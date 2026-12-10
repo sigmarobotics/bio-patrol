@@ -35,3 +35,23 @@ def test_only_stale_frames_end_without_valid_reading(tmp_path, monkeypatch):
     assert outcome.valid_record is None
     assert outcome.last_failure_reason == SCAN_DETAILS_STALE
     assert outcome.last_record_raw["bpm"] == 112  # kept for the record, not as valid
+
+
+def test_stale_row_keeps_vitals_out_of_columns(tmp_path, monkeypatch):
+    import json
+    import sqlite3
+
+    client = _three_round_client(tmp_path, monkeypatch)
+    _script_frames(monkeypatch, client, [[STALE], [STALE], [STALE]])
+
+    asyncio.run(client.get_valid_scan_data(target_bed="B_2", bed_name="2"))
+
+    conn = sqlite3.connect(client.db_path)
+    rows = conn.execute(
+        "SELECT status, bpm, rpm, is_valid, details, data_json FROM sensor_scan_data"
+    ).fetchall()
+    conn.close()
+    assert rows
+    for status, bpm, rpm, is_valid, details, data_json in rows:
+        assert (status, bpm, rpm, is_valid, details) == (4, None, None, 0, SCAN_DETAILS_STALE)
+        assert json.loads(data_json)["bpm"] == 112  # raw frame kept for audit

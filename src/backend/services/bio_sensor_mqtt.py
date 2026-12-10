@@ -257,6 +257,10 @@ class BioSensorMQTTClient:
         conn = connect_db(self.db_path)
         cursor = conn.cursor()
         timestamp = get_now().isoformat()
+        # A carried-over frame's bpm/rpm belong to an earlier computation (often
+        # the previous bed): keep them in data_json only, so no view shows them
+        # as this bed's numbers.
+        stale = data.get('details') == SCAN_DETAILS_STALE
         cursor.execute('''
             INSERT INTO sensor_scan_data
             (task_id, location_id, bed_name, timestamp, retry_count, status, bpm, rpm, data_json, is_valid, details)
@@ -268,8 +272,8 @@ class BioSensorMQTTClient:
             timestamp,
             retry_count,
             data.get('status'),
-            data.get('bpm'),
-            data.get('rpm'),
+            None if stale else data.get('bpm'),
+            None if stale else data.get('rpm'),
             json.dumps(data),
             is_valid,
             data.get('details'),

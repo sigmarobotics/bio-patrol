@@ -20,7 +20,7 @@ from datetime import timedelta
 from typing import Iterable
 
 from common_types import get_now
-from services.bio_sensor_mqtt import is_valid_scan
+from services.bio_sensor_mqtt import is_valid_scan, scan_details
 from utils.sqlite_wal import connect_db
 
 # From src/backend/services/demo_data.py → up 4 levels to project root
@@ -119,7 +119,7 @@ def save_scan(task_id: str, bed_key: str, location_id: str, scenario: str,
     valid = is_valid_scan(record, cfg.get("bio_scan_valid_status", 4))
     data = {
         **record,
-        "details": "量測正常" if valid else "無有效量測數値",
+        "details": scan_details(record, cfg.get("bio_scan_valid_status", 4)),
         "location_id": location_id,
         "bed_name": bed_key,
         "scenario": scenario,
