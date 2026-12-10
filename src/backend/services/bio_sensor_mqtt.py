@@ -22,17 +22,54 @@ SENSOR_SILENT_PREFIX = "感測器無回應"
 SENSOR_OFFLINE_PREFIX = "MQTT 未連線"
 
 
-def is_valid_scan(record: dict, valid_status: int) -> bool:
-    """Return True when a sensor record is a usable bio-scan reading.
+SCAN_DETAILS_VALID = "量測正常"
+SCAN_DETAILS_INVALID = "無有效量測數値"
+SCAN_DETAILS_STALE = "讀值未更新（沿用前次數值）"
 
-    A reading is valid only when status matches the configured `valid_status`
-    and both bpm/rpm are positive. Treats missing fields as invalid.
+
+def is_fresh_reading(record: dict) -> bool:
+    """False when the Wisleep record carries a-HR = 0.
+
+    a-HR equals bpm whenever the server computed a new value for this frame;
+    a-HR = 0 means bpm/rpm are left over from the previous computation — after
+    the robot moves the sensor that is the previous bed's reading (one site,
+    2026-10-23..12-10: 40% of a-HR=0 hits matched the previous bed, 1% of the
+    rest). Records without the key (synthetic demo data, other feeds) are not
+    judged here.
     """
+    if "a-HR" not in record:
+        return True
+    try:
+        return float(record["a-HR"]) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _has_vitals(record: dict, valid_status: int) -> bool:
     return (
         record.get("status") == valid_status
         and (record.get("bpm") or 0) > 0
         and (record.get("rpm") or 0) > 0
     )
+
+
+def is_valid_scan(record: dict, valid_status: int) -> bool:
+    """Return True when a sensor record is a usable bio-scan reading.
+
+    A reading is valid only when status matches the configured `valid_status`,
+    both bpm/rpm are positive, and the values are fresh (a-HR > 0 when the
+    feed sends a-HR; user ruling 2026-12-11). Treats missing fields as invalid.
+    """
+    return _has_vitals(record, valid_status) and is_fresh_reading(record)
+
+
+def scan_details(record: dict, valid_status: int) -> str:
+    """Operator wording for one record, matching is_valid_scan."""
+    if is_valid_scan(record, valid_status):
+        return SCAN_DETAILS_VALID
+    if _has_vitals(record, valid_status):
+        return SCAN_DETAILS_STALE
+    return SCAN_DETAILS_INVALID
 
 
 class BioSensorMQTTClient:
@@ -328,7 +365,7 @@ class BioSensorMQTTClient:
                     # The paho thread and concurrent scans (patrol + ad-hoc)
                     # share these record dicts — label a copy, never the original.
                     data = dict(data)
-                    data['details'] = '量測正常' if is_valid else '無有效量測數値'
+                    data['details'] = scan_details(data, VALID_STATUS)
                     data['location_id'] = target_bed
                     data['bed_name'] = bed_name
                     labelled.append((data, is_valid))
