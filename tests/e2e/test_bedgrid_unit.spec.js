@@ -67,6 +67,7 @@ test.describe('bedGrid pure functions (via page.evaluate)', () => {
         dropped: bad('N/A', '貨架掉落，巡房中斷'),
         lost: bad('N/A', '機器人失聯，巡房中斷'),
         otherNA: bad('N/A', '某個新原因'),
+        lowBattery: bad('N/A', '電量不足，巡房中止待充電'),
       };
     });
     expect(result.valid).toBeNull();
@@ -81,7 +82,8 @@ test.describe('bedGrid pure functions (via page.evaluate)', () => {
     expect(result.moveFail).toEqual({ key: 'unreachable', label: '未到床邊' });
     expect(result.dropped).toEqual({ key: 'unreachable', label: '貨架掉落' });
     expect(result.lost).toEqual({ key: 'unreachable', label: '機器人失聯' });
-    expect(result.otherNA).toEqual({ key: 'unreachable', label: '某個新原因' });
+    expect(result.otherNA).toEqual({ key: 'unreachable', label: '未量測' });
+    expect(result.lowBattery).toEqual({ key: 'unreachable', label: '電量不足' });
   });
 
   test('renderBedCard — invalid card shows the category on its face', async ({ page }) => {
@@ -101,6 +103,31 @@ test.describe('bedGrid pure functions (via page.evaluate)', () => {
     expect(html.absent).toMatch(/bed-card__vit">離床</);
     expect(html.stale).toMatch(/bed-card__vit">讀值未更新</);
     expect(html.stale).not.toContain('無有效量測數値');
+  });
+
+  test('drawer rows — invalid rows show the category, never carried-over vitals', async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const g = window.bedGrid;
+      const stale = { is_valid: false, status: 4, bpm: null, rpm: null, details: '讀值未更新（沿用前次數值）' };
+      const restless = { is_valid: false, status: 2, bpm: 112, rpm: 14, details: '無有效量測數値' };
+      const odd = { is_valid: false, status: 3, bpm: 0, rpm: 0, details: '無有效量測數値' };
+      const skipped = { is_valid: false, status: 'N/A', details: '某個新原因<b>' };
+      const valid = { is_valid: true, status: 4, bpm: 70, rpm: 16, details: '量測正常' };
+      return {
+        staleV: g.drawerVitals(stale), restlessV: g.drawerVitals(restless), validV: g.drawerVitals(valid),
+        restlessD: g.drawerDetail(restless), oddD: g.drawerDetail(odd), skippedD: g.drawerDetail(skipped),
+        validD: g.drawerDetail(valid),
+      };
+    });
+    expect(r.staleV).toContain('BPM -- · RPM --');
+    expect(r.staleV).toContain('讀值未更新');
+    expect(r.restlessV).not.toContain('112');
+    expect(r.restlessV).toContain('drawer-row__cat--restless">躁動<');
+    expect(r.validV).toBe('BPM 70 · RPM 16 · 穩定讀值');
+    expect(r.restlessD).toBe('');
+    expect(r.oddD).toContain('感測器狀態：status=3');
+    expect(r.skippedD).toContain('某個新原因&lt;b&gt;');
+    expect(r.validD).toBe('');
   });
 
   test('classifyBedState — Abnormal (recent valid reading flagged out_of_band)', async ({ page }) => {

@@ -33,23 +33,34 @@
   // Backend wording (bio_sensor_mqtt / task_runtime) mapped to a short card label.
   const STALE_DETAILS = '讀值未更新（沿用前次數值）';
   const NO_DATA_PREFIX = '未收到感測器資料';
+  // task_runtime's skipped-scan reasons (status N/A). An unknown one falls
+  // back to 未量測 on the card; the drawer keeps the full sentence.
   const ROBOT_FAILURE_LABEL = {
     '機器人無法移動到床邊': '未到床邊',
     '貨架掉落，巡房中斷': '貨架掉落',
     '機器人失聯，巡房中斷': '機器人失聯',
+    '電量不足，巡房中止待充電': '電量不足',
+    '量測兩度被誤判的掉落訊號中斷': '掉落誤判中斷',
+    '掉落訊號誤判，巡房提前結束': '掉落誤判中斷',
   };
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, c => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
 
   // Why a scan has no valid reading, as { key, label }; null for a valid scan.
   // Keys: restless / absent / bedside come from what the sensor saw on the
   // bed; stale / no_data / unreachable / no_reading mean nothing was measured.
-  // Same split as the backend classify_scan (status 2 / 0 / N/A), plus the
-  // sensor's bedside status and the two system reasons the details carry.
+  // Finer than the backend classify_scan used by the Telegram summary: that
+  // one also splits on status 2 / 0 / N/A but folds bedside (status 1) and
+  // the stale / no-data reasons into no_reading.
   function scanCategory(row) {
     if (!row || row.is_valid) return null;
     const details = row.details || '';
     const status = row.status == null ? '' : String(row.status);
     if (status === 'N/A') {
-      return { key: 'unreachable', label: ROBOT_FAILURE_LABEL[details] || details || '未量測' };
+      return { key: 'unreachable', label: ROBOT_FAILURE_LABEL[details] || '未量測' };
     }
     if (details.startsWith(NO_DATA_PREFIX)) return { key: 'no_data', label: '無感測資料' };
     if (details === STALE_DETAILS) return { key: 'stale', label: '讀值未更新' };
@@ -305,20 +316,24 @@
     };
   }
 
-  // Drawer row: invalid rows name their category where the sensor status
-  // goes; robot-side and no-data rows add the backend's full sentence.
-  function _drawerStatus(d) {
+  // Drawer row. An invalid row shows its category where the sensor status
+  // goes and no vitals: like the card, it never presents numbers that were
+  // not measured on this bed (stale frames carry the previous bed's values).
+  function drawerVitals(d) {
     const cat = scanCategory(d);
-    if (!cat) return sensorStatusText(d.status);
-    return `<span class="drawer-row__cat drawer-row__cat--${cat.key}">${cat.label}</span>`;
+    if (!cat) return `BPM ${d.bpm ?? '--'} · RPM ${d.rpm ?? '--'} · ${escapeHtml(sensorStatusText(d.status))}`;
+    return `BPM -- · RPM -- · <span class="drawer-row__cat drawer-row__cat--${cat.key}">${cat.label}</span>`;
   }
 
-  function _drawerDetail(d) {
+  // Second line: the backend sentence for robot-side / no-data rows, the raw
+  // sensor status for an unexplained no_reading row, details for valid rows.
+  function drawerDetail(d) {
     const cat = scanCategory(d);
     let text = '';
     if (!cat) text = d.details && d.details !== '量測正常' ? d.details : '';
     else if (cat.key === 'unreachable' || cat.key === 'no_data') text = d.details || '';
-    return text && text !== cat?.label ? `<div class="drawer-row__detail">${text}</div>` : '';
+    else if (cat.key === 'no_reading' && d.status != null) text = `感測器狀態：${sensorStatusText(d.status)}`;
+    return text ? `<div class="drawer-row__detail">${escapeHtml(text)}</div>` : '';
   }
 
   function _renderRows() {
@@ -332,8 +347,8 @@
     body.innerHTML = perRun.map(d => `
       <div class="drawer-row drawer-row--${d.is_valid ? 'valid' : 'invalid'}">
         <div class="drawer-row__time">${new Date(d.timestamp).toLocaleString()}</div>
-        <div class="drawer-row__vit">BPM ${d.bpm ?? '--'} · RPM ${d.rpm ?? '--'} · ${_drawerStatus(d)}</div>
-        ${_drawerDetail(d)}
+        <div class="drawer-row__vit">${drawerVitals(d)}</div>
+        ${drawerDetail(d)}
       </div>
     `).join('') + (_drawer.done ? '<p class="drawer-hint" id="bed-drawer-end">已載入至最舊紀錄</p>' : '');
   }
@@ -475,6 +490,8 @@
     formatRelativeTime,
     sensorStatusText,
     scanCategory,
+    drawerVitals,
+    drawerDetail,
     renderBedCard,
     renderBedGrid,
     toggleRoom,
