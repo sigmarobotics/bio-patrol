@@ -1823,6 +1823,14 @@ input[type="checkbox"]:checked::after {
 #bed-grid-main .bed-card--stale { border-left-color: var(--text-muted); opacity: 0.65; }
 #bed-grid-main .bed-card--invalid { border-left-color: var(--accent-red); }
 #bed-grid-main .bed-card--invalid .bed-card__vit { color: var(--accent-red); }
+/* Invalid cards: what the sensor saw on the bed (restless / out of bed / at the
+   bed edge) is told apart from "nothing was measured" (red, above). */
+#bed-grid-main .bed-card--cat-restless { border-left-color: var(--warning); }
+#bed-grid-main .bed-card--cat-restless .bed-card__vit { color: var(--warning); }
+#bed-grid-main .bed-card--cat-absent,
+#bed-grid-main .bed-card--cat-bedside { border-left-color: var(--teal); }
+#bed-grid-main .bed-card--cat-absent .bed-card__vit,
+#bed-grid-main .bed-card--cat-bedside .bed-card__vit { color: var(--teal); }
 #bed-grid-main .bed-card--abnormal { border-left-color: var(--accent-red); }
 #bed-grid-main .bed-card--abnormal .bed-card__vit { color: var(--accent-red); }
 #bed-grid-main .bed-card--unscheduled { border-left-color: var(--border-subtle); opacity: 0.4; }
@@ -1912,6 +1920,10 @@ input[type="checkbox"]:checked::after {
 .drawer-row__time { color: var(--text-muted); font-size: 10px; }
 .drawer-row__vit { font-family: var(--font-mono); margin-top: 2px; }
 .drawer-row__detail { color: var(--text-muted); font-size: 10px; margin-top: 2px; font-style: italic; }
+.drawer-row__cat { color: var(--accent-red); font-weight: 600; }
+.drawer-row__cat--restless { color: var(--warning); }
+.drawer-row__cat--absent,
+.drawer-row__cat--bedside { color: var(--teal); }
 
 /* ═══════════════════════════════════════════════════════════════════════
    ROBOT MINI FRAME + ROBOT MODAL

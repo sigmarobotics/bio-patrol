@@ -23,11 +23,40 @@
   }
 
   // Wisleep sensor status, in operator terms.
-  const SENSOR_STATUS_TEXT = { 4: '穩定讀值', 2: '躁動', 0: '沒有資料' };
+  const SENSOR_STATUS_TEXT = { 4: '穩定讀值', 2: '躁動', 1: '床邊', 0: '沒有資料', 'N/A': '未量測' };
 
   function sensorStatusText(status) {
     if (status == null) return '--';
     return SENSOR_STATUS_TEXT[status] ?? `status=${status}`;
+  }
+
+  // Backend wording (bio_sensor_mqtt / task_runtime) mapped to a short card label.
+  const STALE_DETAILS = '讀值未更新（沿用前次數值）';
+  const NO_DATA_PREFIX = '未收到感測器資料';
+  const ROBOT_FAILURE_LABEL = {
+    '機器人無法移動到床邊': '未到床邊',
+    '貨架掉落，巡房中斷': '貨架掉落',
+    '機器人失聯，巡房中斷': '機器人失聯',
+  };
+
+  // Why a scan has no valid reading, as { key, label }; null for a valid scan.
+  // Keys: restless / absent / bedside come from what the sensor saw on the
+  // bed; stale / no_data / unreachable / no_reading mean nothing was measured.
+  // Same split as the backend classify_scan (status 2 / 0 / N/A), plus the
+  // sensor's bedside status and the two system reasons the details carry.
+  function scanCategory(row) {
+    if (!row || row.is_valid) return null;
+    const details = row.details || '';
+    const status = row.status == null ? '' : String(row.status);
+    if (status === 'N/A') {
+      return { key: 'unreachable', label: ROBOT_FAILURE_LABEL[details] || details || '未量測' };
+    }
+    if (details.startsWith(NO_DATA_PREFIX)) return { key: 'no_data', label: '無感測資料' };
+    if (details === STALE_DETAILS) return { key: 'stale', label: '讀值未更新' };
+    if (status === '2') return { key: 'restless', label: '躁動' };
+    if (status === '0') return { key: 'absent', label: '離床' };
+    if (status === '1') return { key: 'bedside', label: '床邊' };
+    return { key: 'no_reading', label: '無讀值' };
   }
 
   function formatRelativeTime(timestamp, now = Date.now()) {
@@ -50,19 +79,22 @@
     let vit = '— / —';
     let ts = '無資料';
     let extra = '';
+    let catClass = '';
 
     if (state === BED_STATE.UNSCHEDULED) {
       ts = '未排程';
     } else if (state === BED_STATE.INVALID && latest) {
-      extra = latest.details || (latest.status != null ? sensorStatusText(latest.status) : '');
-      ts = `${formatRelativeTime(latest.timestamp, now)} 失敗`;
+      const cat = scanCategory(latest);
+      vit = cat.label;
+      catClass = ` bed-card--cat-${cat.key}`;
+      ts = formatRelativeTime(latest.timestamp, now);
     } else if (latest) {
       vit = `${latest.bpm ?? '--'}/${latest.rpm ?? '--'}`;
       ts = formatRelativeTime(latest.timestamp, now);
       if (state === BED_STATE.ABNORMAL) extra = '心跳呼吸異常';
     }
 
-    return `<div class="bed-card bed-card--${state}" data-bed-key="${bedKey}" onclick="bedGrid.openDrawer('${bedKey}')">
+    return `<div class="bed-card bed-card--${state}${catClass}" data-bed-key="${bedKey}" onclick="bedGrid.openDrawer('${bedKey}')">
     <span class="bed-card__bk">${bedKey}</span>
     <span class="bed-card__vit">${vit}</span>
     <span class="bed-card__ts">${ts}${extra ? ' · ' + extra : ''}</span>
@@ -273,6 +305,22 @@
     };
   }
 
+  // Drawer row: invalid rows name their category where the sensor status
+  // goes; robot-side and no-data rows add the backend's full sentence.
+  function _drawerStatus(d) {
+    const cat = scanCategory(d);
+    if (!cat) return sensorStatusText(d.status);
+    return `<span class="drawer-row__cat drawer-row__cat--${cat.key}">${cat.label}</span>`;
+  }
+
+  function _drawerDetail(d) {
+    const cat = scanCategory(d);
+    let text = '';
+    if (!cat) text = d.details && d.details !== '量測正常' ? d.details : '';
+    else if (cat.key === 'unreachable' || cat.key === 'no_data') text = d.details || '';
+    return text && text !== cat?.label ? `<div class="drawer-row__detail">${text}</div>` : '';
+  }
+
   function _renderRows() {
     const body = document.getElementById('bed-drawer-body');
     if (!body) return;
@@ -284,8 +332,8 @@
     body.innerHTML = perRun.map(d => `
       <div class="drawer-row drawer-row--${d.is_valid ? 'valid' : 'invalid'}">
         <div class="drawer-row__time">${new Date(d.timestamp).toLocaleString()}</div>
-        <div class="drawer-row__vit">BPM ${d.bpm ?? '--'} · RPM ${d.rpm ?? '--'} · ${sensorStatusText(d.status)}</div>
-        ${d.details ? `<div class="drawer-row__detail">${d.details}</div>` : ''}
+        <div class="drawer-row__vit">BPM ${d.bpm ?? '--'} · RPM ${d.rpm ?? '--'} · ${_drawerStatus(d)}</div>
+        ${_drawerDetail(d)}
       </div>
     `).join('') + (_drawer.done ? '<p class="drawer-hint" id="bed-drawer-end">已載入至最舊紀錄</p>' : '');
   }
@@ -426,6 +474,7 @@
     classifyBedState,
     formatRelativeTime,
     sensorStatusText,
+    scanCategory,
     renderBedCard,
     renderBedGrid,
     toggleRoom,
