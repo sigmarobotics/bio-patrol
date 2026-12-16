@@ -226,6 +226,28 @@ def test_move_failure_pushes_unreachable(monkeypatch, board):
     assert _published(board) == [("101-1", "unreachable", None, None)]
 
 
+def test_move_failure_records_not_reached(monkeypatch, board):
+    client = _run(monkeypatch, _skip_task())
+    assert [d["details"] for d in client.saved] == ["機器人無法移動到床邊"]
+
+
+@pytest.mark.parametrize("code", [10107, 21051])
+def test_paused_robot_records_pause_not_unreachable(monkeypatch, board, code):
+    """Pause button pressed on site: the bed reads 被按暫停鍵, not 未到床邊."""
+    fleet = _fleet()
+    fleet.move_to_location = AsyncMock(return_value={
+        "ok": False, "error": "Kachaka is paused", "error_code": code,
+    })
+    client = _Client(None)
+    monkeypatch.setattr(task_runtime, "get_bio_sensor_client", lambda: client)
+    eng = task_runtime.TaskEngine(fleet, "kachaka")
+    task = _skip_task()
+    tasks_db[task.task_id] = task
+    asyncio.run(eng.run_task(task))
+    assert [(d["status"], d["details"]) for d in client.saved] == [("N/A", "機器人被按下暫停鍵")]
+    assert client.saved[0]["original_error_code"] == code
+
+
 def test_demo_run_never_pushes(monkeypatch, board):
     _run(monkeypatch, _skip_task(mode="demo"))
     assert board.calls == []

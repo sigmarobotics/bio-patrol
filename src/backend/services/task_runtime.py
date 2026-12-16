@@ -62,6 +62,12 @@ RETURN_SHELF_SETTLE_INTERVAL = 2.0
 # return_home refused because furniture is docked: 11501 / 11019 「車上有家具
 # 不能充電」 — the firmware's own word that the shelf is still on the robot.
 CHARGE_REFUSED_WITH_SHELF = (11501, 11019)
+# Move refused because someone pressed the robot's pause (power) button:
+# 10107 / 21051 「Kachaka is paused」. A facility-side cause, not a route
+# problem — the bed card must not read 未到床邊 (hlg 2026-12-17, 22/22 beds).
+ROBOT_PAUSED_CODES = (10107, 21051)
+SKIP_DETAIL_UNREACHABLE = "機器人無法移動到床邊"
+SKIP_DETAIL_PAUSED = "機器人被按下暫停鍵"
 # False release signals tolerated at one step boundary before the next one is
 # handled as a drop regardless (a flapping moving-shelf read must not spin
 # the run there); progress to another step resets the count.
@@ -1299,11 +1305,15 @@ class TaskEngine:
                         # IT-23: 走不到 says nothing about the pad — the streak is
                         # neither counted nor reset (a dead pad plus a room that
                         # TIMEOUTs on every other bed must still reach the limit).
-                        self._record_skipped_scan(step, "機器人無法移動到床邊", extra_data={
-                            "error_source": skip_reason.get("failed_step_id"),
-                            "original_error_code": skip_reason.get("error_code"),
-                            "original_error_message": skip_reason.get("error_message"),
-                        })
+                        paused = skip_reason.get("error_code") in ROBOT_PAUSED_CODES
+                        self._record_skipped_scan(
+                            step, SKIP_DETAIL_PAUSED if paused else SKIP_DETAIL_UNREACHABLE,
+                            extra_data={
+                                "error_source": skip_reason.get("failed_step_id"),
+                                "original_error_code": skip_reason.get("error_code"),
+                                "original_error_message": skip_reason.get("error_message"),
+                            },
+                        )
                         await self._board_publish(step, "unreachable")
 
                     step.result = StepResult(
