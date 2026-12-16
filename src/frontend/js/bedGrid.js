@@ -37,6 +37,7 @@
   // back to 未量測 on the card; the drawer keeps the full sentence.
   const ROBOT_FAILURE_LABEL = {
     '機器人無法移動到床邊': '未到床邊',
+    '機器人被按下暫停鍵': '被按暫停鍵',
     '貨架掉落，巡房中斷': '貨架掉落',
     '機器人失聯，巡房中斷': '機器人失聯',
     '電量不足，巡房中止待充電': '電量不足',

@@ -64,6 +64,7 @@ test.describe('bedGrid pure functions (via page.evaluate)', () => {
         zeroVitals: bad(4, '無有效量測數値'),
         noData: bad(null, '未收到感測器資料（MQTT無連線或無數據）'),
         moveFail: bad('N/A', '機器人無法移動到床邊'),
+        paused: bad('N/A', '機器人被按下暫停鍵'),
         dropped: bad('N/A', '貨架掉落，巡房中斷'),
         lost: bad('N/A', '機器人失聯，巡房中斷'),
         otherNA: bad('N/A', '某個新原因'),
@@ -80,6 +81,7 @@ test.describe('bedGrid pure functions (via page.evaluate)', () => {
     expect(result.zeroVitals).toEqual({ key: 'no_reading', label: '無讀值' });
     expect(result.noData).toEqual({ key: 'no_data', label: '無感測資料' });
     expect(result.moveFail).toEqual({ key: 'unreachable', label: '未到床邊' });
+    expect(result.paused).toEqual({ key: 'unreachable', label: '被按暫停鍵' });
     expect(result.dropped).toEqual({ key: 'unreachable', label: '貨架掉落' });
     expect(result.lost).toEqual({ key: 'unreachable', label: '機器人失聯' });
     expect(result.otherNA).toEqual({ key: 'unreachable', label: '未量測' });
